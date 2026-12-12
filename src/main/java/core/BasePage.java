@@ -12,27 +12,34 @@ import java.time.Duration;
 import java.util.List;
 
 /**
- * BasePage — lớp nền cho tất cả PageObject trong framework.
+ * BasePage — the foundation class for all Page Objects in the framework.
  *
- * Mọi PageObject đều extends class này để tái sử dụng các hàm Selenium chung.
- * Không viết test logic ở đây — chỉ chứa các hàm wrapper cho Selenium WebDriver.
+ * Every Page Object extends this class to reuse the common Selenium helper methods.
+ * Do not put test logic here — this class only contains wrapper methods around Selenium WebDriver.
  *
- * Cấu trúc file (theo thứ tự từ trên xuống):
- *   1. BROWSER          — Điều hướng trình duyệt
- *   2. LOCATOR          — Các hàm private hỗ trợ parse và tìm element (không gọi trực tiếp từ PageObject)
- *   3. ELEMENT — GET    — Lấy thông tin từ element (text, attribute, size, color...)
- *   4. ELEMENT — STATE  — Kiểm tra trạng thái element (displayed, selected, enabled)
- *   5. ELEMENT — ACTION — Tương tác với element (click, type, checkbox, dropdown...)
- *   6. ACTIONS API      — Các thao tác nâng cao dùng Actions class (hover, drag & drop, keyboard...)
- *   7. JAVASCRIPT       — Các hàm thực thi JavaScript (click, scroll, DOM manipulation...)
- *   8. FRAME & WINDOW   — Xử lý iframe và switch context
- *   9. WAIT             — Explicit wait và sleep
+ * File structure (top to bottom):
+ *   1. BROWSER          — Browser navigation
+ *   2. LOCATOR          — Private helpers that parse locator strings and find elements (not called directly from Page Objects)
+ *   3. ELEMENT — GET    — Retrieve element information (text, attribute, size, color...)
+ *   4. ELEMENT — STATE  — Check element state (displayed, selected, enabled)
+ *   5. ELEMENT — ACTION — Interact with elements (click, type, checkbox, dropdown...)
+ *   6. ACTIONS API      — Advanced interactions using the Actions class (hover, drag & drop, keyboard...)
+ *   7. JAVASCRIPT       — JavaScript execution helpers (click, scroll, DOM manipulation...)
+ *   8. FRAME & WINDOW   — Iframe handling and context switching
+ *   9. WAIT             — Explicit waits and hard sleep
+ *  10. BASE PAGE        — Shared helpers common to all pages (e.g. waiting for the loading icon)
  */
 public class BasePage {
 
     private WebDriver driver;
     private WebDriverWait wait;
 
+    /**
+     * Creates a BasePage with the given driver and initializes the explicit wait
+     * using {@code GlobalConstants.LONG_TIMEOUT} (in seconds).
+     *
+     * @param driver the WebDriver instance shared with the Page Object
+     */
     public BasePage(WebDriver driver) {
         this.driver = driver;
         this.wait = new WebDriverWait(driver, Duration.ofSeconds(GlobalConstants.LONG_TIMEOUT));
@@ -42,27 +49,31 @@ public class BasePage {
 
     // =============================================================================
     // 1. BROWSER
-    // Các hàm điều hướng cơ bản của trình duyệt.
+    // Basic browser navigation methods.
     // =============================================================================
 
     /**
-     * Mở URL trên trình duyệt.
-     * Dùng trong @BeforeClass hoặc khi cần navigate đến trang mới.
+     * Opens a URL in the browser.
+     * Use it in @BeforeClass or whenever you need to navigate to a new page.
+     *
+     * @param url the URL to open
      */
     protected void openUrl(String url) {
         driver.get(url);
     }
 
     /**
-     * Lấy URL hiện tại trên thanh địa chỉ.
-     * Dùng để verify sau khi login hoặc redirect.
+     * Gets the current URL from the address bar.
+     * Use it to verify the page after login or a redirect.
+     *
+     * @return the current page URL
      */
     protected String getCurrentUrl() {
         return driver.getCurrentUrl();
     }
 
     /**
-     * Quay lại trang trước (tương đương nút Back trên trình duyệt).
+     * Navigates back to the previous page (same as the browser's Back button).
      */
     protected void navigateBack() {
         driver.navigate().back();
@@ -70,31 +81,37 @@ public class BasePage {
 
 
     // =============================================================================
-    // 2. LOCATOR  (private — chỉ dùng nội bộ trong BasePage)
-    // Các hàm hỗ trợ parse locator string thành By object.
+    // 2. LOCATOR  (private — used internally within BasePage only)
+    // Helper methods that parse a locator string into a By object.
     //
-    // Quy ước đặt tên locator trong PageObject:
+    // Locator naming convention in Page Objects:
     //   private String loginButton = "xpath=//button[@type='submit']";
-    //   private String menuItem    = "xpath=//li[text()='%s']";   // dynamic locator dùng %s
+    //   private String menuItem    = "xpath=//li[text()='%s']";   // dynamic locator using %s
     // =============================================================================
 
     /**
-     * Build dynamic locator bằng cách thay thế %s trong chuỗi XPath/CSS.
+     * Builds a dynamic locator by replacing %s placeholders in an XPath/CSS string.
      *
-     * Ví dụ:
+     * Example:
      *   locator = "xpath=//li[text()='%s']"
      *   values  = "Admin"
      *   → "xpath=//li[text()='Admin']"
+     *
+     * @param locator the locator string containing %s placeholders
+     * @param values  the values that replace the placeholders, in order
+     * @return the locator string with all placeholders replaced
      */
     private String getDynamicLocator(String locator, String... values) {
-        return String.format(locator, values);
+        return String.format(locator, (Object[]) values);
     }
 
     /**
-     * Parse prefix của locator string và trả về By object tương ứng.
-     * Hỗ trợ: id=, class=, name=, tagname=, css=, xpath= (không phân biệt hoa thường).
+     * Parses the prefix of a locator string and returns the matching By object.
+     * Supported prefixes: id=, class=, name=, tagname=, css=, xpath= (case-insensitive).
      *
-     * Ném RuntimeException nếu prefix không được hỗ trợ.
+     * @param locator the locator string, e.g. "xpath=//button[@type='submit']"
+     * @return the corresponding By object
+     * @throws RuntimeException if the prefix is not supported
      */
     private By getByLocator(String locator) {
         By by = null;
@@ -117,15 +134,21 @@ public class BasePage {
     }
 
     /**
-     * Tìm và trả về một WebElement theo locator string.
+     * Finds and returns a single WebElement by locator string.
+     *
+     * @param locator the locator string
+     * @return the matching WebElement
      */
     private WebElement getElement(String locator) {
         return driver.findElement(getByLocator(locator));
     }
 
     /**
-     * Tìm và trả về danh sách WebElement theo locator string.
-     * Dùng khi cần đếm số lượng element hoặc loop qua nhiều element.
+     * Finds and returns a list of WebElements by locator string.
+     * Use it when you need to count elements or loop through multiple elements.
+     *
+     * @param locator the locator string
+     * @return the list of matching WebElements (empty if none are found)
      */
     private List<WebElement> getListElement(String locator) {
         return driver.findElements(getByLocator(locator));
@@ -134,12 +157,15 @@ public class BasePage {
 
     // =============================================================================
     // 3. ELEMENT — GET
-    // Lấy thông tin từ element: text, attribute, CSS, size, màu sắc...
+    // Retrieve element information: text, attribute, CSS, size, color...
     // =============================================================================
 
     /**
-     * Lấy text hiển thị của element.
-     * Tương đương .getText() của Selenium.
+     * Gets the visible text of an element.
+     * Equivalent to Selenium's .getText().
+     *
+     * @param locator the locator string
+     * @return the visible text of the element
      */
     protected String getTextElement(String locator) {
         waitForElementVisible(locator);
@@ -147,7 +173,11 @@ public class BasePage {
     }
 
     /**
-     * Lấy giá trị của một HTML attribute (vd: value, placeholder, href, class...).
+     * Gets the value of an HTML attribute (e.g. value, placeholder, href, class...).
+     *
+     * @param locator       the locator string
+     * @param attributeName the name of the attribute to read
+     * @return the attribute value
      */
     protected String getAttributeValue(String locator, String attributeName) {
         waitForElementVisible(locator);
@@ -155,16 +185,26 @@ public class BasePage {
     }
 
     /**
-     * Overload — dùng khi locator là dynamic (có %s).
+     * Overload — use when the locator is dynamic (contains %s).
+     *
+     * @param locator       the dynamic locator string
+     * @param attributeName the name of the attribute to read
+     * @param restParameter the values that replace the %s placeholders
+     * @return the attribute value
      */
     protected String getAttributeValue(String locator, String attributeName, String... restParameter) {
-        waitForElementVisible(getDynamicLocator(locator, restParameter));
-        return getElement(getDynamicLocator(locator, restParameter)).getAttribute(attributeName);
+        String dynamicLocator = getDynamicLocator(locator, restParameter);
+        waitForElementVisible(dynamicLocator);
+        return getElement(dynamicLocator).getAttribute(attributeName);
     }
 
     /**
-     * Lấy giá trị CSS property của element (vd: color, background-color, font-size...).
-     * Kết quả trả về dạng rgba — dùng getHexaColorFromRGBA() để convert sang HEX nếu cần.
+     * Gets the value of a CSS property of an element (e.g. color, background-color, font-size...).
+     * Color values are returned in rgba format — use getHexaColorFromRGBA() to convert to HEX if needed.
+     *
+     * @param locator the locator string
+     * @param cssName the CSS property name
+     * @return the CSS property value
      */
     protected String getCssValue(String locator, String cssName) {
         waitForElementVisible(locator);
@@ -172,30 +212,41 @@ public class BasePage {
     }
 
     /**
-     * Convert màu từ định dạng rgba sang HEX (viết hoa).
+     * Converts a color from rgba format to an uppercase HEX string.
      *
-     * Ví dụ:
+     * Example:
      *   rgba(0, 158, 96, 1) → "#009E60"
      *
-     * Dùng kết hợp với getCssValue():
-     *   String rgba = getCssValue(driver, locator, "color");
+     * Use it together with getCssValue():
+     *   String rgba = getCssValue(locator, "color");
      *   String hex  = getHexaColorFromRGBA(rgba);
+     *
+     * @param rgbaValue the color in rgba format
+     * @return the color as an uppercase HEX string
      */
     protected String getHexaColorFromRGBA(String rgbaValue) {
         return Color.fromString(rgbaValue).asHex().toUpperCase();
     }
 
     /**
-     * Lấy kích thước (width x height) của element.
-     * Dùng để verify UI layout hoặc responsive design.
+     * Gets the size (width x height) of an element.
+     * Use it to verify UI layout or responsive design.
+     *
+     * @param locator the locator string
+     * @return the element's Dimension
      */
     protected Dimension getSizeElement(String locator) {
+        waitForElementPresent(locator);
         return getElement(locator).getSize();
     }
 
     /**
-     * Đếm số lượng element khớp với locator.
-     * Dùng để verify số dòng trong table, số item trong list...
+     * Counts the number of elements matching the locator.
+     * Use it to verify the number of table rows, list items, etc.
+     * Does not wait — returns 0 immediately if nothing matches.
+     *
+     * @param locator the locator string
+     * @return the number of matching elements
      */
     protected int getElementsSize(String locator) {
         return getListElement(locator).size();
@@ -204,50 +255,84 @@ public class BasePage {
 
     // =============================================================================
     // 4. ELEMENT — STATE
-    // Kiểm tra trạng thái của element: có hiển thị không, có được chọn không...
+    // Check element state: displayed, selected, enabled...
     // =============================================================================
 
     /**
-     * Kiểm tra element có đang hiển thị trên UI không.
-     * Lưu ý: element vẫn có thể tồn tại trong DOM nhưng bị ẩn (display:none).
+     * Checks whether an element is currently displayed on the UI.
+     * Returns false (instead of throwing) if the element does not exist in the DOM.
+     * Note: an element can exist in the DOM but still be hidden (display:none).
+     * This method does not wait — call waitForElementVisible() first if the element appears slowly.
+     *
+     * @param locator the locator string
+     * @return true if the element is displayed, false otherwise
      */
     protected boolean isDisplayed(String locator) {
-        return getElement(locator).isDisplayed();
+        try {
+            return getElement(locator).isDisplayed();
+        } catch (NoSuchElementException e) {
+            return false;
+        }
     }
 
     /**
-     * Overload — dùng khi locator là dynamic (có %s).
+     * Overload — use when the locator is dynamic (contains %s).
+     *
+     * @param locator       the dynamic locator string
+     * @param restParameter the values that replace the %s placeholders
+     * @return true if the element is displayed, false otherwise
      */
     protected boolean isDisplayed(String locator, String... restParameter) {
-        return getElement(getDynamicLocator(locator, restParameter)).isDisplayed();
+        try {
+            return getElement(getDynamicLocator(locator, restParameter)).isDisplayed();
+        } catch (NoSuchElementException e) {
+            return false;
+        }
     }
 
     /**
-     * Kiểm tra element có đang được chọn không.
-     * Dùng cho checkbox và radio button.
+     * Checks whether an element is currently selected.
+     * Use it for checkboxes and radio buttons.
+     *
+     * @param locator the locator string
+     * @return true if the element is selected, false otherwise
      */
     protected boolean isSelected(String locator) {
+        waitForElementPresent(locator);
         return getElement(locator).isSelected();
     }
 
     /**
-     * Overload — dùng khi locator là dynamic (có %s).
+     * Overload — use when the locator is dynamic (contains %s).
+     *
+     * @param locator       the dynamic locator string
+     * @param restParameter the values that replace the %s placeholders
+     * @return true if the element is selected, false otherwise
      */
     protected boolean isSelected(String locator, String... restParameter) {
-        return getElement(getDynamicLocator(locator, restParameter)).isSelected();
+        String dynamicLocator = getDynamicLocator(locator, restParameter);
+        waitForElementPresent(dynamicLocator);
+        return getElement(dynamicLocator).isSelected();
     }
 
     /**
-     * Kiểm tra element có đang được enable (tương tác được) không.
-     * Dùng để verify button hoặc input field bị disabled.
+     * Checks whether an element is enabled (interactable).
+     * Use it to verify that a button or input field is disabled.
+     *
+     * @param locator the locator string
+     * @return true if the element is enabled, false otherwise
      */
     protected boolean isEnabled(String locator) {
+        waitForElementPresent(locator);
         return getElement(locator).isEnabled();
     }
 
     /**
-     * Kiểm tra dropdown có phải là multi-select không.
-     * Dùng cho <select multiple> tag.
+     * Checks whether a dropdown is a multi-select.
+     * Use it for the {@code <select multiple>} tag.
+     *
+     * @param locator the locator string of the {@code <select>} element
+     * @return true if the dropdown allows multiple selections, false otherwise
      */
     protected boolean isDropdownMultiple(String locator) {
         waitForElementVisible(locator);
@@ -257,13 +342,15 @@ public class BasePage {
 
     // =============================================================================
     // 5. ELEMENT — ACTION
-    // Tương tác trực tiếp với element: click, nhập text, checkbox, dropdown...
+    // Interact directly with elements: click, type text, checkbox, dropdown...
     // =============================================================================
 
     // --- Click ---
 
     /**
-     * Click vào element
+     * Clicks an element.
+     *
+     * @param locator the locator string
      */
     protected void clickToElement(String locator) {
         waitForElementClickable(locator);
@@ -271,21 +358,28 @@ public class BasePage {
     }
 
     /**
-     * Overload — dùng khi locator là dynamic (có %s).
+     * Overload — use when the locator is dynamic (contains %s).
      *
-     * Ví dụ:
+     * Example:
      *   private String menuItem = "xpath=//li[text()='%s']";
-     *   clickToElement(driver, menuItem, "Admin");
+     *   clickToElement(menuItem, "Admin");
+     *
+     * @param locator the dynamic locator string
+     * @param values  the values that replace the %s placeholders
      */
     protected void clickToElement(String locator, String... values) {
-        waitForElementClickable(getDynamicLocator(locator, values));
-        getElement(getDynamicLocator(locator, values)).click();
+        String dynamicLocator = getDynamicLocator(locator, values);
+        waitForElementClickable(dynamicLocator);
+        getElement(dynamicLocator).click();
     }
 
     // --- Input ---
 
     /**
-     * Xóa nội dung cũ rồi nhập text mới vào input field.
+     * Clears the existing content, then types the new text into an input field.
+     *
+     * @param locator the locator string
+     * @param value   the text to type
      */
     protected void sendKeysToElement(String locator, String value) {
         waitForElementVisible(locator);
@@ -297,7 +391,10 @@ public class BasePage {
     // --- Dropdown (HTML <select> tag) ---
 
     /**
-     * Chọn item trong dropdown <select> theo visible text.
+     * Selects an item in a {@code <select>} dropdown by its visible text.
+     *
+     * @param locator  the locator string of the {@code <select>} element
+     * @param itemText the visible text of the item to select
      */
     protected void selectItemInDropDown(String locator, String itemText) {
         waitForElementVisible(locator);
@@ -305,7 +402,10 @@ public class BasePage {
     }
 
     /**
-     * Lấy text của item đang được chọn trong dropdown <select>.
+     * Gets the text of the currently selected item in a {@code <select>} dropdown.
+     *
+     * @param locator the locator string of the {@code <select>} element
+     * @return the text of the first selected option
      */
     protected String getSelectedItemInDropdown(String locator) {
         waitForElementVisible(locator);
@@ -313,16 +413,16 @@ public class BasePage {
     }
 
     /**
-     * Chọn item trong custom dropdown (không phải <select> tag — thường là div/ul/li).
+     * Selects an item in a custom dropdown (not a {@code <select>} tag — usually built with div/ul/li).
      *
      * Flow:
-     *   1. Click vào ô dropdown để mở danh sách
-     *   2. Chờ các item xuất hiện
-     *   3. Scroll đến item cần chọn rồi click
+     *   1. Click the dropdown box to open the list
+     *   2. Wait for the items to appear
+     *   3. Scroll to the target item, then click it
      *
-     * @param parentLocator    Locator của ô dropdown (trigger button)
-     * @param childItemLocator Locator của tất cả các item bên trong dropdown
-     * @param expectedItem     Text của item cần chọn
+     * @param parentLocator    locator of the dropdown box (the trigger)
+     * @param childItemLocator locator of all items inside the dropdown
+     * @param expectedItem     text of the item to select
      */
     protected void selectItemInCustomDropdown(String parentLocator, String childItemLocator, String expectedItem) {
         waitForElementClickable(parentLocator);
@@ -345,7 +445,9 @@ public class BasePage {
     // --- Checkbox & Radio ---
 
     /**
-     * Tick vào checkbox hoặc radio button (chỉ click nếu chưa được chọn).
+     * Checks a checkbox or radio button (clicks only if it is not already selected).
+     *
+     * @param locator the locator string
      */
     protected void checkTheCheckboxOrRadio(String locator) {
         waitForElementClickable(locator);
@@ -355,17 +457,23 @@ public class BasePage {
     }
 
     /**
-     * Overload — dùng khi locator là dynamic (có %s).
+     * Overload — use when the locator is dynamic (contains %s).
+     *
+     * @param locator       the dynamic locator string
+     * @param restParameter the values that replace the %s placeholders
      */
     protected void checkTheCheckboxOrRadio(String locator, String... restParameter) {
-        waitForElementClickable(locator);
-        if (!getElement(getDynamicLocator(locator, restParameter)).isSelected()) {
-            getElement(getDynamicLocator(locator, restParameter)).click();
+        String dynamicLocator = getDynamicLocator(locator, restParameter);
+        waitForElementClickable(dynamicLocator);
+        if (!getElement(dynamicLocator).isSelected()) {
+            getElement(dynamicLocator).click();
         }
     }
 
     /**
-     * Bỏ tick checkbox (chỉ click nếu đang được chọn).
+     * Unchecks a checkbox (clicks only if it is currently selected).
+     *
+     * @param locator the locator string
      */
     protected void uncheckTheCheckbox(String locator) {
         waitForElementClickable(locator);
@@ -375,32 +483,40 @@ public class BasePage {
     }
 
     /**
-     * Overload — dùng khi locator là dynamic (có %s).
+     * Overload — use when the locator is dynamic (contains %s).
+     *
+     * @param locator       the dynamic locator string
+     * @param restParameter the values that replace the %s placeholders
      */
     protected void uncheckTheCheckbox(String locator, String... restParameter) {
-        waitForElementClickable(locator);
-        if (getElement(getDynamicLocator(locator, restParameter)).isSelected()) {
-            getElement(getDynamicLocator(locator, restParameter)).click();
+        String dynamicLocator = getDynamicLocator(locator, restParameter);
+        waitForElementClickable(dynamicLocator);
+        if (getElement(dynamicLocator).isSelected()) {
+            getElement(dynamicLocator).click();
         }
     }
 
 
     // =============================================================================
     // 6. ACTIONS API
-    // Các thao tác nâng cao dùng Selenium Actions class.
-    // Dùng khi thao tác chuột/bàn phím thông thường không hoạt động.
+    // Advanced interactions using the Selenium Actions class.
+    // Use them when regular mouse/keyboard interactions do not work.
     // =============================================================================
 
     /**
-     * Khởi tạo Actions object — dùng nội bộ hoặc khi cần chain nhiều action.
+     * Creates a new Actions object — used internally or when you need to chain multiple actions.
+     *
+     * @return a new Actions instance bound to the current driver
      */
     protected Actions getActions() {
         return new Actions(driver);
     }
 
     /**
-     * Click chuột trái vào element bằng Actions.
-     * Dùng khi .click() thông thường bị chặn bởi overlay hoặc animation.
+     * Left-clicks an element using Actions.
+     * Use it when a regular .click() is blocked by an overlay or an animation.
+     *
+     * @param locator the locator string
      */
     protected void leftClickToElement(String locator) {
         waitForElementClickable(locator);
@@ -408,7 +524,9 @@ public class BasePage {
     }
 
     /**
-     * Double click vào element.
+     * Double-clicks an element.
+     *
+     * @param locator the locator string
      */
     protected void doubleClickToElement(String locator) {
         waitForElementClickable(locator);
@@ -416,8 +534,10 @@ public class BasePage {
     }
 
     /**
-     * Di chuyển chuột đến element (hover).
-     * Dùng để trigger tooltip hoặc hiện sub-menu.
+     * Moves the mouse over an element (hover).
+     * Use it to trigger a tooltip or reveal a sub-menu.
+     *
+     * @param locator the locator string
      */
     protected void hoverMouseToElement(String locator) {
         waitForElementVisible(locator);
@@ -425,7 +545,9 @@ public class BasePage {
     }
 
     /**
-     * Click chuột phải vào element (context menu).
+     * Right-clicks an element (opens the context menu).
+     *
+     * @param locator the locator string
      */
     protected void rightClickToElement(String locator) {
         waitForElementClickable(locator);
@@ -433,7 +555,10 @@ public class BasePage {
     }
 
     /**
-     * Kéo thả element từ source đến target.
+     * Drags an element from the source and drops it onto the target.
+     *
+     * @param sourceLocator locator of the element to drag
+     * @param targetLocator locator of the element to drop onto
      */
     protected void dragAndDropToElement(String sourceLocator, String targetLocator) {
         waitForElementVisible(sourceLocator);
@@ -442,15 +567,21 @@ public class BasePage {
     }
 
     /**
-     * Scroll trang đến vị trí của element bằng Actions.
-     * Selenium 4+ hỗ trợ native — không cần JS.
+     * Scrolls the page to an element using Actions.
+     * Selenium 4+ supports this natively — no JavaScript needed.
+     *
+     * @param locator the locator string
      */
     protected void scrollToElement(String locator) {
+        waitForElementPresent(locator);
         getActions().scrollToElement(getElement(locator)).perform();
     }
 
     /**
-     * Gửi phím bàn phím đến element (vd: Keys.ENTER, Keys.TAB, Keys.ESCAPE).
+     * Sends a keyboard key to an element (e.g. Keys.ENTER, Keys.TAB, Keys.ESCAPE).
+     *
+     * @param locator the locator string
+     * @param key     the key to send
      */
     protected void sendKeyboardToElement(String locator, Keys key) {
         waitForElementVisible(locator);
@@ -458,25 +589,33 @@ public class BasePage {
     }
 
     /**
-     * Overload — dùng khi locator là dynamic (có %s).
+     * Overload — use when the locator is dynamic (contains %s).
+     *
+     * @param locator       the dynamic locator string
+     * @param key           the key to send
+     * @param restParameter the values that replace the %s placeholders
      */
     protected void sendKeyboardToElement(String locator, Keys key, String... restParameter) {
-        waitForElementVisible(locator);
-        getActions().sendKeys(getElement(getDynamicLocator(locator, restParameter)), key).perform();
+        String dynamicLocator = getDynamicLocator(locator, restParameter);
+        waitForElementVisible(dynamicLocator);
+        getActions().sendKeys(getElement(dynamicLocator), key).perform();
     }
 
 
     // =============================================================================
     // 7. JAVASCRIPT EXECUTOR
-    // Thực thi JavaScript trực tiếp lên browser.
-    // Dùng khi Selenium WebDriver không thể tương tác trực tiếp với element.
+    // Execute JavaScript directly in the browser.
+    // Use it when Selenium WebDriver cannot interact with an element directly.
     // =============================================================================
 
     /**
-     * Highlight element bằng border đỏ trong 2 giây rồi khôi phục style cũ.
-     * Hữu ích khi debug hoặc demo để thấy element nào đang được tương tác.
+     * Highlights an element with a red dashed border for 2 seconds, then restores the original style.
+     * Useful for debugging or demos to see which element is being interacted with.
+     *
+     * @param locator the locator string
      */
     protected void highlightElement(String locator) {
+        waitForElementPresent(locator);
         WebElement element = getElement(locator);
         String originalStyle = element.getAttribute("style");
         ((JavascriptExecutor) driver).executeScript("arguments[0].setAttribute('style', arguments[1])", element, "border: 2px solid red; border-style: dashed;");
@@ -485,90 +624,130 @@ public class BasePage {
     }
 
     /**
-     * Click vào element bằng JavaScript.
-     * Dùng khi element bị che bởi overlay hoặc .click() ném ElementClickInterceptedException.
+     * Clicks an element using JavaScript.
+     * Use it when the element is covered by an overlay or .click() throws ElementClickInterceptedException.
+     *
+     * @param locator the locator string
      */
     protected void clickToElementByJS(String locator) {
+        waitForElementPresent(locator);
         ((JavascriptExecutor) driver).executeScript("arguments[0].click();", getElement(locator));
         sleepInSeconds(3);
     }
 
     /**
-     * Scroll trang để element xuất hiện ở đầu viewport (scrollIntoView = true).
+     * Scrolls the page so the element appears at the top of the viewport (scrollIntoView = true).
+     *
+     * @param locator the locator string
      */
     protected void scrollToElementOnTopByJS(String locator) {
+        waitForElementPresent(locator);
         ((JavascriptExecutor) driver).executeScript("arguments[0].scrollIntoView(true);", getElement(locator));
     }
 
     /**
-     * Scroll trang để element xuất hiện ở cuối viewport (scrollIntoView = false).
+     * Scrolls the page so the element appears at the bottom of the viewport (scrollIntoView = false).
+     *
+     * @param locator the locator string
      */
     protected void scrollToElementOnDownByJS(String locator) {
+        waitForElementPresent(locator);
         ((JavascriptExecutor) driver).executeScript("arguments[0].scrollIntoView(false);", getElement(locator));
     }
 
     /**
-     * Scroll xuống cuối trang.
+     * Scrolls to the bottom of the page.
      */
     protected void scrollToBottomPageByJS() {
         ((JavascriptExecutor) driver).executeScript("window.scrollBy(0,document.body.scrollHeight)");
     }
 
     /**
-     * Gán giá trị cho attribute của element trực tiếp trên DOM.
-     * Dùng để set readonly field hoặc thay đổi attribute mà Selenium không hỗ trợ.
+     * Sets an attribute value on an element directly in the DOM.
+     * Use it to modify readonly fields or change attributes that Selenium does not support.
+     * Values are passed as script arguments, so quotes and special characters are safe.
+     *
+     * @param locator        the locator string
+     * @param attributeName  the attribute to set
+     * @param attributeValue the value to assign
      */
     protected void setAttributeInDOM(String locator, String attributeName, String attributeValue) {
+        waitForElementPresent(locator);
         ((JavascriptExecutor) driver).executeScript(
-                "arguments[0].setAttribute('" + attributeName + "', '" + attributeValue + "');",
-                getElement(locator));
+                "arguments[0].setAttribute(arguments[1], arguments[2]);",
+                getElement(locator), attributeName, attributeValue);
     }
 
     /**
-     * Xóa một attribute khỏi element trên DOM.
-     * Ví dụ: xóa attribute "disabled" để enable một button bị khóa.
+     * Removes an attribute from an element in the DOM.
+     * Example: remove the "disabled" attribute to enable a locked button.
+     *
+     * @param locator         the locator string
+     * @param attributeRemove the attribute to remove
      */
     protected void removeAttributeInDOM(String locator, String attributeRemove) {
+        waitForElementPresent(locator);
         ((JavascriptExecutor) driver).executeScript(
-                "arguments[0].removeAttribute('" + attributeRemove + "');",
-                getElement(locator));
+                "arguments[0].removeAttribute(arguments[1]);",
+                getElement(locator), attributeRemove);
     }
 
     /**
-     * Nhập text vào input field bằng JavaScript (set attribute value).
-     * Dùng cho các field không nhận sendKeys() thông thường.
+     * Types text into an input field using JavaScript (by setting the value attribute).
+     * Use it for fields that do not accept a regular sendKeys().
+     *
+     * Note: setAttribute('value', ...) only changes the default value in the HTML.
+     * If the page ignores it (common with Vue/React inputs), try
+     * "arguments[0].value = arguments[1];" instead.
+     *
+     * @param locator the locator string
+     * @param value   the value to set
      */
     protected void sendkeyToElementByJS(String locator, String value) {
+        waitForElementPresent(locator);
         ((JavascriptExecutor) driver).executeScript(
-                "arguments[0].setAttribute('value', '" + value + "')",
-                getElement(locator));
+                "arguments[0].setAttribute('value', arguments[1]);",
+                getElement(locator), value);
     }
 
     /**
-     * Lấy giá trị attribute của element thông qua JavaScript.
-     * Khác getAttribute() ở chỗ đọc thẳng từ DOM — hữu ích với các attribute ẩn.
+     * Gets an element's attribute value through JavaScript.
+     * Unlike getAttribute(), it reads directly from the DOM — useful for hidden attributes.
+     *
+     * @param locator       the locator string
+     * @param attributeName the attribute to read
+     * @return the attribute value
      */
     protected String getAttributeInDOMByJS(String locator, String attributeName) {
+        waitForElementPresent(locator);
         return (String) ((JavascriptExecutor) driver).executeScript(
-                "return arguments[0].getAttribute('" + attributeName + "');",
-                getElement(locator));
+                "return arguments[0].getAttribute(arguments[1]);",
+                getElement(locator), attributeName);
     }
 
     /**
-     * Lấy thông báo validation HTML5 của input field (vd: "Please fill out this field").
-     * Dùng để verify client-side validation mà không cần đọc text trên UI.
+     * Gets the HTML5 validation message of an input field (e.g. "Please fill out this field").
+     * Use it to verify client-side validation without reading text from the UI.
+     *
+     * @param locator the locator string
+     * @return the validation message
      */
     protected String getElementValidationMessage(String locator) {
+        waitForElementPresent(locator);
         return (String) ((JavascriptExecutor) driver).executeScript(
                 "return arguments[0].validationMessage;",
                 getElement(locator));
     }
 
     /**
-     * Kiểm tra ảnh có load thành công không (naturalWidth > 0).
-     * Dùng để verify ảnh avatar, product image không bị broken.
+     * Checks whether an image has loaded successfully (naturalWidth > 0).
+     * Use it to verify that avatar or product images are not broken.
+     *
+     * @param locator the locator string of the image element
+     * @return true if the image is loaded, false otherwise
      */
     protected boolean isImageLoaded(String locator) {
+        waitForElementPresent(locator);
         return (boolean) ((JavascriptExecutor) driver).executeScript(
                 "return arguments[0].complete && typeof arguments[0].naturalWidth != 'undefined' && arguments[0].naturalWidth > 0",
                 getElement(locator));
@@ -577,20 +756,23 @@ public class BasePage {
 
     // =============================================================================
     // 8. FRAME & WINDOW
-    // Xử lý iframe và chuyển đổi context giữa các cửa sổ/tab.
+    // Handle iframes and switch context between windows/tabs.
     // =============================================================================
 
     /**
-     * Switch vào trong iframe theo locator.
-     * Phải gọi hàm này trước khi tương tác với element bên trong iframe.
+     * Switches into an iframe by locator.
+     * Must be called before interacting with any element inside the iframe.
+     *
+     * @param locator the locator string of the iframe
      */
     protected void switchToIframe(String locator) {
+        waitForElementPresent(locator);
         driver.switchTo().frame(getElement(locator));
     }
 
     /**
-     * Quay trở lại trang chính (thoát khỏi iframe).
-     * Luôn gọi hàm này sau khi xong việc trong iframe.
+     * Returns to the main page (exits the iframe).
+     * Always call this after you finish working inside an iframe.
      */
     protected void switchToDefaultContent() {
         driver.switchTo().defaultContent();
@@ -599,48 +781,66 @@ public class BasePage {
 
     // =============================================================================
     // 9. WAIT
-    // Explicit wait và sleep.
+    // Explicit waits and hard sleep.
     //
-    // Ưu tiên dùng waitForElement* thay vì sleepInSeconds.
-    // sleepInSeconds chỉ dùng khi không có cách nào khác (vd: animation chưa xong).
+    // Prefer waitForElement* over sleepInSeconds.
+    // Use sleepInSeconds only when there is no other option (e.g. an animation has not finished).
     // =============================================================================
 
     /**
-     * Chờ cho element có thể click được (visible + enabled).
-     * Dùng trước khi click vào button, link, hoặc bất kỳ element tương tác nào.
+     * Waits until an element is clickable (visible + enabled).
+     * Use it before clicking a button, a link, or any interactive element.
+     *
+     * @param locator the locator string
      */
     protected void waitForElementClickable(String locator) {
         wait.until(ExpectedConditions.elementToBeClickable(getByLocator(locator)));
     }
 
     /**
-     * Chờ cho element hiển thị trên UI.
-     * Dùng trước khi đọc text, attribute hoặc tương tác với element.
+     * Waits until an element is visible on the UI.
+     * Use it before reading text or attributes, or interacting with the element.
+     *
+     * @param locator the locator string
      */
     protected void waitForElementVisible(String locator) {
         wait.until(ExpectedConditions.visibilityOfElementLocated(getByLocator(locator)));
     }
 
     /**
-     * Chờ cho element biến mất trên UI và DOM
+     * Waits until an element is present in the DOM (it may still be hidden).
+     * Use it before JavaScript interactions or state checks that do not require the element to be visible.
+     *
+     * @param locator the locator string
+     */
+    protected void waitForElementPresent(String locator) {
+        wait.until(ExpectedConditions.presenceOfElementLocated(getByLocator(locator)));
+    }
+
+    /**
+     * Waits until an element is no longer visible on the UI or present in the DOM.
+     *
+     * @param locator the locator string
      */
     protected void waitForElementInvisible(String locator) {
         wait.until(ExpectedConditions.invisibilityOfElementLocated(getByLocator(locator)));
     }
 
     /**
-     * Chờ cho list elements biến mất trên UI và DOM
+     * Waits until a list of elements is no longer visible on the UI or present in the DOM.
+     *
+     * @param locator the locator string
      */
     protected void waitForListElementsInvisible(String locator) {
         wait.until(ExpectedConditions.invisibilityOfAllElements(getListElement(locator)));
     }
 
     /**
-     * Sleep cứng theo số giây.
-     * Hạn chế dùng — chỉ dùng khi wait condition không áp dụng được
-     * (vd: chờ animation, chờ file download, chờ email...).
+     * Hard sleep for a number of seconds.
+     * Use sparingly — only when no wait condition applies
+     * (e.g. waiting for an animation, a file download, an email...).
      *
-     * @param timeout số giây cần chờ
+     * @param timeout the number of seconds to wait
      */
     protected void sleepInSeconds(long timeout) {
         try {
@@ -652,14 +852,16 @@ public class BasePage {
 
     // =============================================================================
     // 10. BASE PAGE
-    // Chứa các hàm dùng chung cho các Page ví dụ như đợi Loading icon biến mất
+    // Shared helpers used by all pages, e.g. waiting for the loading icon to disappear.
     // =============================================================================
 
     /**
-     * Đợi cho loading icon biến mất
+     * Waits until the loading icon disappears.
      */
-
     protected void waitForLoadingIconInvisible() {
         waitForListElementsInvisible(BasePageUI.LOADING_ICON);
     }
 }
+
+
+
